@@ -1,0 +1,56 @@
+name: Audit technique étape 3
+on:
+  push:
+    branches: [audit-etape3-controles]
+    paths: ['.github/workflows/audit-etape3.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        page: ['index.html', 'galerie.html', 'oeuvres.html', 'inscription.html']
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: W3C HTML et CSS
+        env:
+          PAGE: ${{ matrix.page }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.parse
+          base = 'https://n44sty.github.io/dedal-des-couleurs/'
+          def read(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Dedal-Educational-Audit/1.0'})
+              with urllib.request.urlopen(req,timeout=60) as r: return json.load(r)
+          try:
+              url=base+os.environ['PAGE']
+              d=read('https://validator.w3.org/nu/?'+urllib.parse.urlencode({'doc':url,'out':'json'}))
+              m=d.get('messages',[])
+              print('AUDIT_W3C_HTML',json.dumps({'page':os.environ['PAGE'],'errors':sum(x.get('type')=='error' for x in m),'warnings':sum(x.get('subType')=='warning' for x in m),'messages':m},ensure_ascii=False))
+          except Exception as e: print('AUDIT_W3C_HTML_UNAVAILABLE',str(e))
+          if os.environ['PAGE']=='index.html':
+              try:
+                  d=read('https://jigsaw.w3.org/css-validator/validator?'+urllib.parse.urlencode({'uri':base+'css/styles.css','output':'json'}))
+                  print('AUDIT_W3C_CSS',json.dumps(d,ensure_ascii=False))
+              except Exception as e: print('AUDIT_W3C_CSS_UNAVAILABLE',str(e))
+          PY
+      - name: Lighthouse mobile et ordinateur
+        env:
+          PAGE: ${{ matrix.page }}
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm install --global lighthouse
+          for device in mobile desktop; do
+            args=()
+            if [ "$device" = desktop ]; then args+=(--preset=desktop); fi
+            if lighthouse "https://n44sty.github.io/dedal-des-couleurs/$PAGE" --quiet --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path="/tmp/lighthouse-$device.json" "${args[@]}"; then
+              node -e 'let j=require(process.argv[1]); console.log("AUDIT_LIGHTHOUSE", JSON.stringify({page:process.env.PAGE,device:process.argv[2],runtimeError:j.runtimeError||null,scores:Object.fromEntries(Object.entries(j.categories).map(([k,v])=>[k,v.score===null?null:Math.round(v.score*100)]))}));' "/tmp/lighthouse-$device.json" "$device"
+            else
+              echo "AUDIT_LIGHTHOUSE_UNAVAILABLE $PAGE $device"
+            fi
+          done
