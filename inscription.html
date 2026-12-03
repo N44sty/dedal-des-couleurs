@@ -14,7 +14,6 @@
   <title>Inscription | Dédal des Couleurs — Actualités</title>
   <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css">
-  <script src="js/main.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu principal</a>
@@ -24,9 +23,6 @@
         <span class="brand-mark" aria-hidden="true">✳</span>
         <span class="brand-name">DÉDAL <small>DES COULEURS</small></span>
       </a>
-      <button class="menu-toggle" type="button" aria-controls="navigation" aria-expanded="false" aria-label="Ouvrir le menu">
-        <span class="menu-lines" aria-hidden="true"><span></span><span></span><span></span></span>
-      </button>
       <nav class="navigation" id="navigation" aria-label="Navigation principale">
       <a href="index.html">Accueil</a>
       <a href="galerie.html">La galerie</a>
@@ -41,32 +37,29 @@
         <p class="eyebrow">Gardez le contact</p>
         <h1 id="inscription-titre">L’art dans<br>votre <em>boîte mail.</em></h1>
         <p>Des nouvelles de la galerie, des découvertes et des informations sur les expositions : un moyen simple de rester proche des œuvres.</p>
-        <div class="signup-art"><img data-art-file="lucy-avec-fourrure-pascin.jpg" src="images/peintures/lucy-avec-fourrure-pascin.jpg" width="612" height="768" alt="Portrait de Lucy avec une fourrure par Jules Pascin, peinture dans des tons naturels." loading="lazy" referrerpolicy="no-referrer"></div>
+        <div class="signup-art"><img src="images/peintures/lucy-avec-fourrure-pascin.jpg" width="612" height="768" alt="Portrait de Lucy avec une fourrure par Jules Pascin, peinture dans des tons naturels." loading="lazy" referrerpolicy="no-referrer"></div>
       </div>
       <div class="form-card">
         <p class="eyebrow">01 — Inscription gratuite</p>
         <h2>Un peu d’art,<br>de temps en temps.</h2>
         <p class="form-intro">Les trois champs sont obligatoires.</p>
-        <form id="inscription-form" method="post" novalidate>
+        <form id="inscription-form" action="inscription.html#confirmation" method="get" autocomplete="off">
           <div class="field">
             <label for="prenom">Prénom <span aria-hidden="true">*</span></label>
-            <input id="prenom" name="prenom" type="text" autocomplete="given-name" minlength="2" maxlength="60" required aria-describedby="erreur-prenom">
-            <p class="field-error" id="erreur-prenom" aria-live="polite"></p>
+            <input id="prenom" type="text" autocomplete="given-name" minlength="2" maxlength="60" required>
           </div>
           <div class="field">
             <label for="nom">Nom <span aria-hidden="true">*</span></label>
-            <input id="nom" name="nom" type="text" autocomplete="family-name" minlength="2" maxlength="60" required aria-describedby="erreur-nom">
-            <p class="field-error" id="erreur-nom" aria-live="polite"></p>
+            <input id="nom" type="text" autocomplete="family-name" minlength="2" maxlength="60" required>
           </div>
           <div class="field">
             <label for="email">Adresse e-mail <span aria-hidden="true">*</span></label>
-            <input id="email" name="email" type="email" autocomplete="email" maxlength="120" required aria-describedby="erreur-email">
-            <p class="field-error" id="erreur-email" aria-live="polite"></p>
+            <input id="email" type="email" autocomplete="email" pattern=".+@.+\..+" maxlength="120" required>
           </div>
           <button class="button button-dark form-button" type="submit">Valider mon inscription <span aria-hidden="true">↗</span></button>
-          <p class="form-message" id="message-formulaire" role="status" aria-live="polite"></p>
         </form>
-        <p class="form-disclaimer"><strong>Prototype pédagogique.</strong> Le formulaire vérifie les champs et le format de l’e-mail, mais ne transmet et n’enregistre aucune donnée.</p>
+        <p class="form-message" id="confirmation">Les champs sont valides. Aucune donnée n’a été transmise ni enregistrée par le site.</p>
+        <p class="form-disclaimer"><strong>Prototype pédagogique.</strong> Le navigateur vérifie les champs et le format de l’e-mail. Les valeurs saisies ne sont pas envoyées au serveur et le site ne les enregistre pas.</p>
       </div>
     </section>
   </main>
