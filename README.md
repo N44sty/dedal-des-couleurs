@@ -19,6 +19,6 @@ https://n44sty.github.io/dedal-des-couleurs/
 - `images/` — Icône et reproductions des œuvres
 - `SOURCES_DES_OEUVRES.md` — Provenance et crédits des illustrations
 
-Technologies : HTML5 et CSS3 uniquement. Les reproductions des œuvres sont conservées dans `images/peintures/`.
+Technologies : HTML5 et CSS3 uniquement. Les reproductions originales sont conservées dans `images/peintures/`. Les pages affichent des versions WebP optimisées, avec plusieurs tailles pour le paysage de Céret.
 
 La galerie et les informations qui la concernent sont fictives ; les œuvres présentées sont des références documentées, sans revendication de propriété par la galerie.
