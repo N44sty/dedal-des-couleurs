@@ -1,0 +1,135 @@
+name: Contrôle final étape 3
+on:
+  push:
+    branches: [audit-etape3-controles]
+    paths: ['.github/workflows/controle-final-etape3.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        page: ['index.html', 'galerie.html', 'oeuvres.html', 'inscription.html']
+    env:
+      PAGE: ${{ matrix.page }}
+      BASE: https://n44sty.github.io/dedal-des-couleurs/
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vérifier la version publiée et valider le HTML
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.parse, time, sys
+          url=os.environ['BASE']+('' if os.environ['PAGE']=='index.html' else os.environ['PAGE'])
+          def get(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Dedal-Educational-Audit/1.0','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(req,timeout=60) as r: return r.read()
+          for attempt in range(6):
+              try:
+                  html=get(url).decode('utf-8')
+                  if 'images/peintures/webp/' in html and '<script' not in html: break
+              except Exception: pass
+              if attempt==5: sys.exit('Version optimisée non confirmée')
+              time.sleep(8)
+          print('FINAL_VERSION',json.dumps({'page':os.environ['PAGE'],'url':url,'webp':True,'scripts':0}))
+          try:
+              d=json.loads(get('https://validator.w3.org/nu/?'+urllib.parse.urlencode({'doc':url,'out':'json'})))
+              m=d.get('messages',[])
+              print('FINAL_W3C_HTML',json.dumps({'page':os.environ['PAGE'],'errors':sum(x.get('type')=='error' for x in m),'warnings':sum(x.get('subType')=='warning' for x in m),'messages':m},ensure_ascii=False))
+          except Exception as e: print('FINAL_W3C_HTML_UNAVAILABLE',str(e))
+          PY
+      - name: Valider la feuille de style avec le validateur W3C
+        if: matrix.page == 'index.html'
+        run: |
+          curl -fsSL --max-time 60 "${BASE}css/styles.css" -o /tmp/dedal-styles.css
+          if curl -fsSL --max-time 90 https://github.com/w3c/css-validator/releases/latest/download/css-validator.jar -o /tmp/css-validator.jar; then
+            echo "FINAL_CSS_CLI_BEGIN"
+            java -jar /tmp/css-validator.jar --profile=css3 --output=text file:/tmp/dedal-styles.css || true
+            echo "FINAL_CSS_CLI_END"
+          else
+            echo "FINAL_CSS_CLI_UNAVAILABLE"
+          fi
+          python - <<'PY'
+          import urllib.request, urllib.parse, xml.etree.ElementTree as ET, json
+          try:
+              url='https://jigsaw.w3.org/css-validator/validator?'+urllib.parse.urlencode({'uri':'https://n44sty.github.io/dedal-des-couleurs/css/styles.css','output':'soap12'})
+              req=urllib.request.Request(url,headers={'User-Agent':'Dedal-Educational-Audit/1.0'})
+              with urllib.request.urlopen(req,timeout=60) as r: root=ET.fromstring(r.read())
+              vals={}
+              for item in root.iter():
+                  key=item.tag.rsplit('}',1)[-1]
+                  if key in ['validity','errorcount','warningcount']: vals[key]=item.text
+              print('FINAL_W3C_CSS',json.dumps(vals))
+          except Exception as e: print('FINAL_W3C_CSS_UNAVAILABLE',str(e))
+          PY
+      - name: Contrôler le responsive, les images, le formulaire et les règles WCAG automatisables
+        run: |
+          npm install --prefix /tmp/dedal-tests playwright axe-core --silent
+          cat >/tmp/dedal-tests/check.cjs <<'JS'
+          const { chromium }=require('playwright');
+          const axePath=require.resolve('axe-core');
+          (async()=>{
+            const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--no-sandbox']});
+            const base=process.env.BASE;
+            const pageName=process.env.PAGE;
+            const url=base+(pageName==='index.html'?'':pageName);
+            for(const width of [320,390,768,1440]){
+              const page=await browser.newPage({viewport:{width,height:900}});
+              await page.goto(url,{waitUntil:'networkidle'});
+              const imgs=page.locator('img:visible');
+              for(let i=0;i<await imgs.count();i++){
+                await imgs.nth(i).scrollIntoViewIfNeeded();
+                await imgs.nth(i).evaluate(img=>img.decode().catch(()=>{}));
+              }
+              const result=await page.evaluate(()=>{
+                const visible=e=>e.getClientRects().length>0;
+                const imgs=Array.from(document.querySelectorAll('img')).filter(visible);
+                return {overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,visibleImages:imgs.length,brokenImages:imgs.filter(x=>!x.complete||!x.naturalWidth).length,missingAlt:imgs.filter(x=>!x.getAttribute('alt')).length,navLinks:Array.from(document.querySelectorAll('nav a')).filter(visible).length,scripts:document.querySelectorAll('script').length}
+              });
+              console.log('FINAL_BROWSER',JSON.stringify({page:pageName,width,...result}));
+              if(width===390||width===1440){
+                await page.evaluate(()=>window.scrollTo(0,0));
+                await page.addScriptTag({path:axePath});
+                const a=await page.evaluate(async()=>await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
+                console.log('FINAL_AXE',JSON.stringify({page:pageName,width,violations:a.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)})),incomplete:a.incomplete.map(v=>v.id),passes:a.passes.length}));
+              }
+              if(pageName==='inscription.html'&&width===390){
+                const form=page.locator('#inscription-form');
+                const emptyRejected=!(await form.evaluate(f=>f.checkValidity()));
+                await page.locator('#prenom').fill('Test');
+                await page.locator('#nom').fill('Exemple');
+                await page.locator('#email').fill('invalide');
+                const invalidEmailRejected=!(await form.evaluate(f=>f.checkValidity()));
+                await page.locator('#email').fill('test@example.invalid');
+                const validAccepted=await form.evaluate(f=>f.checkValidity());
+                await page.locator('button[type=submit]').click();
+                await page.waitForURL(/#confirmation$/);
+                const finalUrl=new URL(page.url());
+                console.log('FINAL_FORM',JSON.stringify({emptyRejected,invalidEmailRejected,validAccepted,noPersonalValuesInUrl:!finalUrl.searchParams.has('prenom')&&!finalUrl.searchParams.has('nom')&&!finalUrl.searchParams.has('email')&&!page.url().includes('example.invalid'),confirmationVisible:await page.locator('#confirmation').isVisible()}));
+              }
+              await page.close();
+            }
+            await browser.close();
+          })().catch(e=>{console.error('FINAL_BROWSER_ERROR',e);process.exit(1)});
+          JS
+          node /tmp/dedal-tests/check.cjs
+      - name: Lighthouse mobile et ordinateur
+        if: always()
+        run: |
+          npm install --global lighthouse
+          URL="${BASE}${PAGE}"
+          if [ "$PAGE" = "index.html" ]; then URL="$BASE"; fi
+          for device in mobile desktop; do
+            args=()
+            if [ "$device" = desktop ]; then args+=(--preset=desktop); fi
+            if lighthouse "$URL" --quiet --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility,best-practices,seo --output=json --output-path="/tmp/lighthouse-$device.json" "${args[@]}"; then
+              node -e 'let j=require(process.argv[1]); let a=j.audits; console.log("FINAL_LIGHTHOUSE",JSON.stringify({page:process.env.PAGE,device:process.argv[2],runtimeError:j.runtimeError||null,scores:Object.fromEntries(Object.entries(j.categories).map(([k,v])=>[k,v.score===null?null:Math.round(v.score*100)])),metrics:{lcp:a["largest-contentful-paint"]?.displayValue,fcp:a["first-contentful-paint"]?.displayValue,tbt:a["total-blocking-time"]?.displayValue,cls:a["cumulative-layout-shift"]?.displayValue},opportunities:Object.values(a).filter(x=>x.details?.type==="opportunity"&&x.score!==null&&x.score<0.9).map(x=>({id:x.id,title:x.title,display:x.displayValue}))}));' "/tmp/lighthouse-$device.json" "$device"
+            else
+              echo "FINAL_LIGHTHOUSE_UNAVAILABLE $PAGE $device"
+            fi
+          done
